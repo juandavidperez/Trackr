@@ -1,0 +1,8 @@
+---
+- name: Prepare Trackr local DevOps environment
+  hosts: local
+  gather_facts: true
+
+  roles:
+    - workstation
+    - trackr_local

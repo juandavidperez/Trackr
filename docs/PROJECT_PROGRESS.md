@@ -1,6 +1,6 @@
 # Trackr DevOps — Suivi du projet
 
-> Dernière mise à jour : 2026-11-25 · Branche d'intégration : `develop` (travail sur branches `devops/*`, `security/*`, `docs/*` + Pull Request)
+> Dernière mise à jour : 2026-11-29 · Branche d'intégration : `develop` (travail sur branches `devops/*`, `security/*`, `docs/*` + Pull Request)
 
 ## Vue d'ensemble
 
@@ -19,8 +19,9 @@
 | K | Kubernetes avancé (Flyway, HPA, résilience, RBAC) | ✅ Terminé |
 | L | Helm | ✅ Terminé |
 | M | DevSecOps | ✅ Terminé (options reportées : actionlint, `open-in-view`) |
-| N | Terraform (infrastructure AWS en code, rien de créé) | ✅ Validé en local · CI en attente (GitHub Actions bloqué) |
-| O | Ansible | ⏳ À faire |
+| N | Terraform (infrastructure AWS en code, rien de créé) | ✅ Validé en local · CI à confirmer |
+| O | Ansible | 🔄 Validation finale et CI |
+| P | Monitoring et observabilité | ⏳ À faire |
 | T – Z | AWS (dernière étape) | ⏳ À faire |
 
 ## Phase A — Fork et configuration du dépôt ✅
@@ -54,7 +55,7 @@
 
 ## Phase D — Intégration continue ✅
 
-- `ci.yml` réécrit : jobs `backend`, `frontend`, `security`, `helm` (ajouté en L), `ci-status`
+- `ci.yml` réécrit : jobs `backend`, `frontend`, `security`, `helm` (ajouté en L), `terraform` (N), `ansible` (O, validation CI en attente), `ci-status`
 - Déclencheurs : push sur `main`/`develop`, PR vers `main`/`develop`, lancement manuel
 - Rapports JUnit publiés en artefacts + résumé dans l'onglet *Summary* (`scripts/ci/junit-summary.py`)
 - Actions épinglées par SHA, `permissions: contents: read`
@@ -205,7 +206,7 @@ Chart `helm/trackr` 0.1.0 · release `trackr` dans le namespace `trackr-helm` ·
 | Rollback | Révision 4 « Rollback to 2 » ; ReplicaSet de la révision 2 réutilisé |
 | Upgrade raté + `--atomic` | Révision 5 `failed` → révision 6 « Rollback to 4 » automatique ; API toujours UP |
 
-## Phase M — DevSecOps 🔄
+## Phase M — DevSecOps ✅
 
 ### M1 — Scan bloquant et correction des dépendances ✅
 
@@ -242,8 +243,6 @@ Chart `helm/trackr` 0.1.0 · release `trackr` dans le namespace `trackr-helm` ·
 | Déploiement Helm | Révision 7 : Spring Boot 3.5.16, PostgreSQL 16.16 sans avertissement Flyway, 2 migrations validées | ✅ |
 | Fonctionnel | Health UP, inscription et login 200 | ✅ |
 
-### M4 — Durcissement final ⏳
-
 ### M4 — Durcissement final ✅ (PR #18)
 
 | Vérification | Résultat (2026-11-25) |
@@ -273,9 +272,43 @@ Code dans `terraform/envs/dev` (région eu-west-3) · **aucune ressource AWS cr�
 | `terraform validate` | ✅ Success |
 | tflint v0.66.0 | ✅ 0 remarque |
 | Trivy config (MEDIUM+) | 42 constats → 34 faux positifs (exemples des modules) exclus, 4 corrigés (Flow Logs, protection RDS, journaux EKS ×2), 2 exceptions datées (AWS-0040, AWS-0104) → ✅ 0 |
-| Garde-fou CI | Job `terraform` (fmt, validate `-lockfile=readonly`, tflint, Trivy) intégré à `CI status` — exécution en attente du rétablissement de GitHub Actions |
+| Garde-fou CI | Job `terraform` (fmt, validate `-lockfile=readonly`, tflint, Trivy) intégré à `CI status` — GitHub Actions rétabli le 2026-11-28, résultat CI à confirmer |
 
 `terraform plan` nécessite des identifiants AWS (lecture seule, gratuit) : reporté en phase T.
+
+## Phase O — Ansible 🔄
+
+Automatisation de la préparation de l'environnement local et du déploiement de Trackr sur Minikube.
+
+| Composant | Description |
+|---|---|
+| Inventaire | Localhost |
+| Rôle workstation | Vérification des outils DevOps |
+| Rôle trackr_local | Préparation Minikube et déploiement Helm |
+| Secrets | Ansible Vault |
+| Collection Kubernetes | kubernetes.core 6.6.0 |
+| Helm Diff | 3.15.15 |
+| Ansible Core | 2.21.6 |
+| Ansible-lint | 26.11.1 |
+
+| Vérification | Résultat |
+|---|---|
+| Syntax-check | ✅ Réussi |
+| Ansible-lint | ✅ 0 erreur, profil production |
+| Ansible Vault | Syntax-check avec mot de passe réussi ; déchiffrement final à reconfirmer après une erreur signalée |
+| Helm Diff | ✅ Aucune différence affichée |
+| Addons Minikube | ✅ Vérification conditionnelle implémentée |
+| Cohérence des Secrets Vault/Kubernetes | À confirmer |
+| Simulation finale (`--check --diff`) | À confirmer |
+| Déploiement réel | À confirmer |
+| Test fonctionnel | À confirmer ; dernier test HTTP échoué (port 8088 inaccessible) |
+| Idempotence | À confirmer |
+| GitHub Actions | Job ajouté, exécution à valider |
+
+Voir ADR-028.
+
+Les secrets réels précédemment exposés doivent être renouvelés si nécessaire, en coordonnant la rotation PostgreSQL avec la base existante. Aucun mot de passe Vault ni secret en clair ne doit être versionné.
+
 ## Problèmes connus
 
 | # | Problème | Gravité | État |
@@ -288,7 +321,7 @@ Code dans `terraform/envs/dev` (région eu-west-3) · **aucune ressource AWS cr�
 | 6 | 12 vulnérabilités npm (1 critique, 7 élevées) | 🟠 | ✅ 0 HIGH/CRITICAL (M1) ; 16 modérées acceptées (outillage de build, ADR-022) |
 | 7 | PostgreSQL 15 en Compose, 16 en CI | 🟡 | ✅ Corrigé (E) |
 | 8 | CI limitée à `main`, sans `permissions`, sans rapports, sans build | 🟡 | ✅ Corrigé (D) |
-| 9 | Swagger public en production | 🟡 | M4 |
+| 9 | Swagger public en production | 🟡 | ✅ Corrigé (M4) |
 | 10 | Spring Boot hors support open source | 🟡 | 3.5.16 (M3), dernière version OSS 3.x ; migration vers 4.x = chantier applicatif hors périmètre |
 | 11 | Le formulaire de connexion affiche « Invalid email or password » pour toute erreur sans champ `message` (429, 403 CORS) ; le backend renvoie aussi **400** (et non 401) pour des identifiants invalides | 🟡 | Bug applicatif documenté, hors périmètre DevOps |
 | 12 | Derrière un proxy/port-forward, plusieurs clients partagent la même IP pour le rate limiting | 🟠 | Ouvert (lié au n°4) |
@@ -302,4 +335,8 @@ Problème local résolu : le port 8080 était occupé par le listener Oracle (`T
 
 ## Prochaine action recommandée
 
-Rétablir GitHub Actions et fusionner la PR #20 ; puis phase O (Ansible).
+Finaliser les vérifications locales d’Ansible (cohérence des Secrets, simulation, déploiement, API et idempotence), vérifier la CI GitHub Actions et fusionner la Pull Request de `devops/ansible` vers `develop` après validation.
+
+Confirmer également le résultat CI Terraform et le statut de la PR #20 si nécessaire.
+
+Puis commencer la phase P — Monitoring et observabilité (Prometheus et Grafana).

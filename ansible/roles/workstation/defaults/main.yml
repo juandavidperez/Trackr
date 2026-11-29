@@ -1,0 +1,10 @@
+---
+workstation_required_commands:
+  - name: Docker
+    argv: [docker, --version]
+  - name: kubectl
+    argv: [kubectl, version, --client]
+  - name: Minikube
+    argv: [minikube, version]
+  - name: Helm
+    argv: [helm, version]

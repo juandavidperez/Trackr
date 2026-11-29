@@ -1,0 +1,9 @@
+---
+- name: Verify required workstation tools
+  ansible.builtin.command:
+    argv: "{{ item.argv }}"
+  loop: "{{ workstation_required_commands }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: false
+  check_mode: false

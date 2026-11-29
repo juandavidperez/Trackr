@@ -1,0 +1,19 @@
+---
+trackr_local_namespace: trackr-helm
+trackr_local_release_name: trackr
+
+trackr_local_chart_path: "{{ playbook_dir }}/../helm/trackr"
+
+trackr_local_image_tag: "sha-f88c77e"
+
+trackr_local_database_secret: trackr-db-credentials
+trackr_local_backend_secret: trackr-backend-secrets
+
+trackr_local_minikube_driver: docker
+
+trackr_local_minikube_addons:
+  - ingress
+  - metrics-server
+trackr_local_kube_context: minikube
+
+trackr_local_values_file: "{{ trackr_local_chart_path }}/values-local.yaml"

@@ -225,3 +225,21 @@ Une décision n'est jamais effacée : si elle change, elle est marquée « rempl
   - Valeurs personnelles (IP autorisée) dans `*.local.tfvars`, ignorés par Git.
 - **Exceptions de sécurité** (`terraform/.trivyignore`, expirent le 2027-02-28) : AWS-0040 (API EKS publique, restreinte à des /32 + IAM) et AWS-0104 (sortie Internet des nœuds, via NAT et Flow Logs ; VPC Endpoints jugés trop coûteux).
 - **Procédure de destruction :** `terraform apply -var db_deletion_protection=false`, puis `terraform destroy`. La protection empêche une suppression accidentelle de la base.
+
+
+## ADR-028 — Automatisation du déploiement local avec Ansible
+
+- **Date :** 2026-11-29 · **Statut :** acceptée
+- **Contexte :** la préparation de l'environnement local et le déploiement de Trackr nécessitent plusieurs commandes manuelles, ce qui augmente le risque d'erreurs et complique la reproductibilité.
+- **Décisions :**
+  - Inventaire local et deux rôles : `workstation` pour la vérification des outils DevOps et `trackr_local` pour la préparation de Minikube et le déploiement de Trackr.
+  - Ansible Vault pour le chiffrement des variables sensibles et `no_log: true` pour empêcher leur affichage dans les journaux.
+  - Déploiement ciblé sur Minikube, dans le namespace `trackr-helm`, en réutilisant la release Helm existante.
+  - Configuration souhaitée définie par `values-local.yaml` et un tag d'image explicite.
+  - Utilisation de `wait` et `atomic` pour sécuriser les opérations Helm.
+  - Vérification préalable de l'état des addons et utilisation de Helm Diff pour améliorer la détection des modifications.
+  - Collection `kubernetes.core` épinglée à la version 6.6.0.
+  - Job `ansible` intégré à `CI status` : validation syntaxique et ansible-lint avec des variables fictives, sans accès au cluster local ni aux secrets réels.
+- **Sécurité :** aucun mot de passe Vault ni secret en clair ne doit être versionné. Toute modification des identifiants PostgreSQL doit être coordonnée avec la base existante.
+- **Validation :** syntax-check réussi, ansible-lint sans violation (profil production), Helm Diff sans différence affichée. Déploiement réel et idempotence à confirmer.
+- **Conséquences :** réduction des opérations manuelles, amélioration de la reproductibilité et séparation des responsabilités entre Terraform, Ansible, Helm et Kubernetes.

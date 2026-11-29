@@ -244,16 +244,54 @@ jobs:
           severity: MEDIUM,HIGH,CRITICAL
           trivyignores: terraform/.trivyignore
           exit-code: '1'
+
+  ansible:
+    name: Ansible
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Ansible tools
+        run: |
+          python3 -m pip install \
+            ansible-core==2.21.6 \
+            ansible-lint==26.11.1
+
+      - name: Install Ansible collections
+        working-directory: ansible
+        run: ansible-galaxy collection install -r requirements.yml
+
+      - name: Prepare CI environment without real secrets
+        working-directory: ansible
+        run: |
+          rm -f group_vars/all/vault.yml
+          cat > group_vars/all/vault.yml <<'EOF'
+          ---
+          vault_trackr_postgres_user: ci_user
+          vault_trackr_postgres_password: ci_placeholder
+          vault_trackr_jwt_secret: ci_placeholder
+          EOF
+
+      - name: Validate Ansible syntax
+        working-directory: ansible
+        run: ansible-playbook site.yml --syntax-check
+
+      - name: Run Ansible lint
+        working-directory: ansible
+        run: ansible-lint
   ci-status:
     name: CI status
     if: always()
-    needs: [backend, frontend, security, helm, terraform]
+    needs: [backend, frontend, security, helm, terraform, ansible]
     runs-on: ubuntu-latest
     steps:
       - name: Check required jobs
         run: |
-          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} helm=${{ needs.helm.result }} security=${{ needs.security.result }} terraform=${{ needs.terraform.result }}"
-          if [ "${{ needs.backend.result }}" != "success" ] || [ "${{ needs.frontend.result }}" != "success" ] || [ "${{ needs.helm.result }}" != "success" ] || [ "${{ needs.security.result }}" != "success" ] || [ "${{ needs.terraform.result }}" != "success" ]; then
+          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} helm=${{ needs.helm.result }} security=${{ needs.security.result }} terraform=${{ needs.terraform.result }} ansible=${{ needs.ansible.result }}"
+          if [ "${{ needs.backend.result }}" != "success" ] || [ "${{ needs.frontend.result }}" != "success" ] || [ "${{ needs.helm.result }}" != "success" ] || [ "${{ needs.security.result }}" != "success" ] || [ "${{ needs.terraform.result }}" != "success" ] || [ "${{ needs.ansible.result }}" != "success" ]; then
             echo "::error::Au moins un job obligatoire a échoué."
             exit 1
           fi

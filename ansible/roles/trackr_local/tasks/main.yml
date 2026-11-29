@@ -1,0 +1,125 @@
+---
+- name: Verify Docker availability
+  ansible.builtin.command: docker info
+  changed_when: false
+
+- name: Check Minikube status
+  ansible.builtin.command:
+    argv:
+      - minikube
+      - status
+      - --format={{ '{{.Host}}' }}
+  register: trackr_local_minikube_status
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Start Minikube when stopped
+  ansible.builtin.command:
+    argv:
+      - minikube
+      - start
+      - --driver={{ trackr_local_minikube_driver }}
+  when:
+    - not ansible_check_mode
+    - trackr_local_minikube_status.rc != 0 or trackr_local_minikube_status.stdout | trim != "Running"
+  register: trackr_local_minikube_start
+  changed_when: trackr_local_minikube_start.rc == 0
+
+- name: Check current Minikube addons
+  ansible.builtin.command:
+    argv:
+      - minikube
+      - addons
+      - list
+      - -o
+      - json
+  register: trackr_local_addons_status
+  changed_when: false
+  check_mode: false
+
+- name: Enable required Minikube addons
+  ansible.builtin.command:
+    argv:
+      - minikube
+      - addons
+      - enable
+      - "{{ item }}"
+  loop: "{{ trackr_local_minikube_addons }}"
+  when:
+    - not ansible_check_mode
+    - (trackr_local_addons_status.stdout | from_json)[item]['Status'] != 'enabled'
+  changed_when: true
+- name: Verify current Kubernetes context
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - config
+      - current-context
+  register: trackr_local_current_context
+  changed_when: false
+  check_mode: false
+
+- name: Validate Kubernetes context
+  ansible.builtin.assert:
+    that:
+      - trackr_local_current_context.stdout | trim == trackr_local_kube_context
+    fail_msg: "Unexpected Kubernetes context. Deployment aborted."
+    success_msg: "Kubernetes context validated."
+- name: Create Trackr namespace
+  kubernetes.core.k8s:
+    context: "{{ trackr_local_kube_context }}"
+    api_version: v1
+    kind: Namespace
+    name: "{{ trackr_local_namespace }}"
+    state: present
+
+- name: Create PostgreSQL credentials Secret
+  kubernetes.core.k8s:
+    context: "{{ trackr_local_kube_context }}"
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: "{{ trackr_local_database_secret }}"
+        namespace: "{{ trackr_local_namespace }}"
+      type: Opaque
+      stringData:
+        POSTGRES_USER: "{{ vault_trackr_postgres_user }}"
+        POSTGRES_PASSWORD: "{{ vault_trackr_postgres_password }}"
+  no_log: true
+
+- name: Create Backend credentials Secret
+  kubernetes.core.k8s:
+    context: "{{ trackr_local_kube_context }}"
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: "{{ trackr_local_backend_secret }}"
+        namespace: "{{ trackr_local_namespace }}"
+      type: Opaque
+      stringData:
+        JWT_SECRET: "{{ vault_trackr_jwt_secret }}"
+  no_log: true
+
+- name: Deploy Trackr using Helm
+  kubernetes.core.helm:
+    name: "{{ trackr_local_release_name }}"
+    chart_ref: "{{ trackr_local_chart_path }}"
+    release_namespace: "{{ trackr_local_namespace }}"
+    context: "{{ trackr_local_kube_context }}"
+    release_state: present
+    create_namespace: false
+    wait: true
+    atomic: true
+    timeout: 10m
+    reset_values: true
+    reuse_values: false
+    values_files:
+      - "{{ trackr_local_values_file }}"
+    release_values:
+      image:
+        tag: "{{ trackr_local_image_tag }}"

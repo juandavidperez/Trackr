@@ -102,3 +102,10 @@ override.tf.json
 
 # Valeurs personnelles (IP autorisée…) : jamais versionnées
 *.local.tfvars
+# Ansible
+*.retry
+.ansible/
+
+# Vault password files
+.vault_pass
+vault-password.txt
